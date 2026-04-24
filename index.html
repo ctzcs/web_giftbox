@@ -1,0 +1,2197 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>拆礼物增量游戏</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #121018;
+      --panel: rgba(25, 22, 32, 0.74);
+      --ink: #fff7e8;
+      --muted: #c9bca7;
+      --line: rgba(255, 226, 176, 0.22);
+      --gold: #c88418;
+      --green: #2f765a;
+      --red: #c63c36;
+      --box: #dc5650;
+      --box-dark: #a93136;
+      --ribbon: #f5c54c;
+      --shadow: rgba(48, 33, 18, 0.16);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      overflow: hidden;
+      background: #121018;
+      color: var(--ink);
+      font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", Arial, sans-serif;
+    }
+
+    button {
+      border: 0;
+      border-radius: 7px;
+      color: #fff;
+      cursor: pointer;
+      font: inherit;
+      font-weight: 700;
+      transition: transform 140ms ease, box-shadow 140ms ease, opacity 140ms ease;
+    }
+
+    button:hover:not(:disabled) {
+      transform: translateY(-1px);
+      box-shadow: 0 8px 18px var(--shadow);
+    }
+
+    button:active:not(:disabled) {
+      transform: translateY(0);
+      box-shadow: none;
+    }
+
+    button:disabled {
+      cursor: not-allowed;
+      opacity: 0.48;
+    }
+
+    .app {
+      position: fixed;
+      inset: 0;
+      z-index: 2;
+      display: grid;
+      grid-template-rows: auto auto 1fr;
+      gap: 12px;
+      width: 100%;
+      padding: 18px;
+      overflow-y: auto;
+      pointer-events: none;
+    }
+
+    .world-canvas,
+    .world-fallback {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+
+    .world-canvas {
+      z-index: 0;
+      display: block;
+      cursor: pointer;
+    }
+
+    .world-fallback {
+      z-index: 1;
+      display: none;
+      place-items: center;
+      padding: 24px;
+      background:
+        radial-gradient(circle at 50% 38%, rgba(255, 210, 94, 0.18), transparent 18rem),
+        linear-gradient(150deg, #15131f 0%, #261927 54%, #111822 100%);
+      color: #fff1d7;
+      text-align: center;
+      font-weight: 900;
+    }
+
+    .canvas-missing .world-fallback {
+      display: grid;
+    }
+
+    .topbar {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 16px;
+      align-items: center;
+      pointer-events: auto;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(1.65rem, 4vw, 3rem);
+      letter-spacing: 0;
+      text-shadow: 0 3px 18px rgba(0, 0, 0, 0.55);
+    }
+
+    .subtitle {
+      margin: 6px 0 0;
+      color: rgba(255, 247, 232, 0.76);
+      font-size: 0.96rem;
+      text-shadow: 0 2px 12px rgba(0, 0, 0, 0.45);
+    }
+
+    .top-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 10px;
+    }
+
+    .language-select,
+    .music-button,
+    .reset-button {
+      min-height: 42px;
+    }
+
+    .language-select {
+      min-width: 128px;
+      padding: 0 12px;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      background: rgba(255, 253, 248, 0.92);
+      color: #201b16;
+      font: inherit;
+      font-weight: 800;
+    }
+
+    .reset-button {
+      min-width: 96px;
+      padding: 0 16px;
+      background: #6c6259;
+    }
+
+    .music-button {
+      min-width: 96px;
+      padding: 0 16px;
+      background: #7b4cc2;
+    }
+
+    .music-settings {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-height: 42px;
+      padding: 0 12px;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      background: rgba(20, 18, 27, 0.72);
+      backdrop-filter: blur(12px);
+    }
+
+    .volume-label {
+      color: var(--muted);
+      font-size: 0.82rem;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+
+    .volume-slider {
+      width: 110px;
+      accent-color: #c989ff;
+    }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      width: min(720px, 100%);
+      pointer-events: auto;
+    }
+
+    .stat {
+      min-height: 72px;
+      padding: 12px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: rgba(20, 18, 27, 0.68);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.28);
+      backdrop-filter: blur(14px);
+    }
+
+    .stat-label {
+      color: var(--muted);
+      font-size: 0.82rem;
+      font-weight: 700;
+    }
+
+    .stat-value {
+      margin-top: 8px;
+      font-size: clamp(1.45rem, 3vw, 2.2rem);
+      font-weight: 900;
+      line-height: 1;
+    }
+
+    .game-grid {
+      display: grid;
+      grid-template-columns: minmax(280px, 360px) minmax(320px, 420px);
+      gap: 18px;
+      align-items: end;
+      justify-content: space-between;
+      min-height: 0;
+      pointer-events: none;
+    }
+
+    .play-area,
+    .inventory-area {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: rgba(20, 18, 27, 0.72);
+      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.36);
+      backdrop-filter: blur(16px);
+      pointer-events: auto;
+    }
+
+    .play-area {
+      padding: 16px;
+    }
+
+    .inventory-area {
+      max-height: min(64vh, 620px);
+      min-height: 360px;
+      padding: 16px;
+      overflow: auto;
+    }
+
+    .section-heading {
+      display: flex;
+      justify-content: space-between;
+      gap: 14px;
+      align-items: baseline;
+      margin-bottom: 16px;
+    }
+
+    h2 {
+      margin: 0;
+      font-size: 1.18rem;
+      letter-spacing: 0;
+    }
+
+    .hint {
+      color: var(--muted);
+      font-size: 0.88rem;
+      text-align: right;
+    }
+
+    .gift-stage {
+      display: grid;
+      place-items: center;
+      min-height: 78px;
+      padding: 0;
+    }
+
+    .scene-open-button {
+      width: 100%;
+      min-height: 54px;
+      border-radius: 8px;
+      background: linear-gradient(135deg, #d7463f, #a72c42);
+      color: #fff;
+    }
+
+    .scene-open-button:disabled {
+      opacity: 0.58;
+    }
+
+    .box-shadow {
+      position: absolute;
+      inset: auto 12% 3% 12%;
+      height: 24px;
+      border-radius: 50%;
+      background: rgba(72, 47, 25, 0.2);
+      filter: blur(8px);
+    }
+
+    .box-body,
+    .box-lid {
+      position: absolute;
+      left: 50%;
+      transform: translateX(-50%);
+      border-radius: 8px;
+      background: linear-gradient(140deg, #ee6d64 0%, var(--box) 58%, #bc3d42 100%);
+      box-shadow: inset -12px -12px 0 rgba(104, 17, 23, 0.12);
+      overflow: hidden;
+    }
+
+    .box-body {
+      bottom: 18%;
+      width: 72%;
+      height: 48%;
+    }
+
+    .box-lid {
+      bottom: 62%;
+      width: 82%;
+      height: 18%;
+      transform-origin: 18% 100%;
+      transition: transform 420ms cubic-bezier(.2, .8, .2, 1), bottom 420ms ease;
+    }
+
+    .gift-button.opening .box-lid {
+      bottom: 72%;
+      transform: translateX(-50%) rotate(-18deg);
+    }
+
+    .gift-button.reward .box-lid {
+      bottom: 76%;
+      transform: translateX(-50%) rotate(-28deg);
+    }
+
+    .ribbon-vertical,
+    .ribbon-horizontal {
+      position: absolute;
+      background: linear-gradient(90deg, #fbe28c, var(--ribbon));
+      box-shadow: inset -8px 0 0 rgba(153, 100, 12, 0.14);
+    }
+
+    .ribbon-vertical {
+      top: 0;
+      bottom: 0;
+      left: 50%;
+      width: 20%;
+      transform: translateX(-50%);
+    }
+
+    .ribbon-horizontal {
+      top: 36%;
+      left: 0;
+      width: 100%;
+      height: 24%;
+    }
+
+    .bow {
+      position: absolute;
+      left: 50%;
+      bottom: 77%;
+      width: 40%;
+      height: 22%;
+      transform: translateX(-50%);
+      z-index: 2;
+    }
+
+    .bow::before,
+    .bow::after {
+      content: "";
+      position: absolute;
+      top: 18%;
+      width: 48%;
+      height: 58%;
+      border: 10px solid var(--ribbon);
+      border-radius: 48% 48% 42% 42%;
+      background: rgba(255, 255, 255, 0.08);
+    }
+
+    .bow::before {
+      right: 48%;
+      transform: rotate(-18deg);
+    }
+
+    .bow::after {
+      left: 48%;
+      transform: rotate(18deg);
+    }
+
+    .shine {
+      position: absolute;
+      inset: 5% 16% 30%;
+      z-index: -1;
+      opacity: 0;
+      transform: translateY(24px) scale(0.7);
+      transition: opacity 240ms ease, transform 360ms ease;
+    }
+
+    .gift-button.reward .shine {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+
+    .shine span {
+      position: absolute;
+      left: 50%;
+      bottom: 0;
+      width: 5px;
+      height: 94px;
+      border-radius: 999px;
+      background: rgba(255, 207, 69, 0.72);
+      transform-origin: bottom center;
+    }
+
+    .shine span:nth-child(1) { transform: translateX(-50%) rotate(-48deg); }
+    .shine span:nth-child(2) { transform: translateX(-50%) rotate(-24deg); }
+    .shine span:nth-child(3) { transform: translateX(-50%) rotate(0deg); }
+    .shine span:nth-child(4) { transform: translateX(-50%) rotate(24deg); }
+    .shine span:nth-child(5) { transform: translateX(-50%) rotate(48deg); }
+
+    .gift-label {
+      position: absolute;
+      left: 50%;
+      bottom: 3px;
+      width: 100%;
+      transform: translateX(-50%);
+      color: var(--ink);
+      font-weight: 900;
+      text-align: center;
+    }
+
+    .recent {
+      min-height: 94px;
+      margin: 12px 0 16px;
+      padding: 14px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: rgba(255, 253, 248, 0.1);
+    }
+
+    .recent-title {
+      color: var(--muted);
+      font-size: 0.82rem;
+      font-weight: 800;
+    }
+
+    .recent-item {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      align-items: center;
+      margin-top: 10px;
+      font-weight: 900;
+    }
+
+    .rarity {
+      display: inline-flex;
+      align-items: center;
+      min-width: 48px;
+      min-height: 26px;
+      padding: 2px 9px;
+      border-radius: 999px;
+      color: #fff;
+      font-size: 0.78rem;
+      font-weight: 900;
+    }
+
+    .rarity.common { background: #69727b; }
+    .rarity.rare { background: #2477b8; }
+    .rarity.epic { background: #8d50b9; }
+    .rarity.legendary { background: #c47719; }
+
+    .controls {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .buy-button,
+    .buy-max-button,
+    .open-button {
+      min-height: 48px;
+      padding: 0 16px;
+    }
+
+    .open-button {
+      background: var(--red);
+    }
+
+    .buy-button {
+      background: var(--green);
+    }
+
+    .buy-max-button {
+      grid-column: 1 / -1;
+      background: #39768f;
+    }
+
+    .automation-area {
+      margin-top: 16px;
+      padding-top: 16px;
+      border-top: 1px solid var(--line);
+    }
+
+    .automation-list {
+      display: grid;
+      gap: 10px;
+    }
+
+    .upgrade-card {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 12px;
+      align-items: center;
+      min-height: 88px;
+      padding: 12px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: rgba(255, 253, 248, 0.1);
+    }
+
+    .upgrade-title {
+      font-weight: 900;
+    }
+
+    .upgrade-meta {
+      margin-top: 7px;
+      color: var(--muted);
+      font-size: 0.86rem;
+      font-weight: 700;
+      line-height: 1.45;
+    }
+
+    .upgrade-button {
+      min-width: 104px;
+      min-height: 42px;
+      padding: 0 12px;
+      background: #7c4fa2;
+    }
+
+    .inventory-list {
+      display: grid;
+      gap: 10px;
+    }
+
+    .empty {
+      min-height: 168px;
+      display: grid;
+      place-items: center;
+      border: 1px dashed #cdbda7;
+      border-radius: 8px;
+      color: var(--muted);
+      text-align: center;
+      padding: 18px;
+    }
+
+    .item-card {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 12px;
+      align-items: center;
+      min-height: 78px;
+      padding: 12px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: rgba(255, 253, 248, 0.1);
+    }
+
+    .item-name {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      font-weight: 900;
+    }
+
+    .item-meta {
+      margin-top: 8px;
+      color: var(--muted);
+      font-size: 0.88rem;
+      font-weight: 700;
+    }
+
+    .sell-button {
+      min-width: 92px;
+      min-height: 40px;
+      padding: 0 12px;
+      background: var(--gold);
+    }
+
+    .toast {
+      position: fixed;
+      right: 18px;
+      bottom: 18px;
+      z-index: 10;
+      max-width: min(360px, calc(100vw - 36px));
+      min-height: 44px;
+      padding: 12px 14px;
+      border: 1px solid rgba(52, 40, 28, 0.16);
+      border-radius: 8px;
+      background: rgba(32, 27, 22, 0.92);
+      color: #fff;
+      font-weight: 800;
+      opacity: 0;
+      transform: translateY(16px);
+      pointer-events: none;
+      transition: opacity 180ms ease, transform 180ms ease;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    @media (max-width: 840px) {
+      .topbar,
+      .game-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .game-grid {
+        align-items: start;
+      }
+
+      .reset-button {
+        justify-self: start;
+      }
+
+      .top-actions {
+        justify-content: start;
+      }
+
+      .stats {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .hint {
+        text-align: left;
+      }
+    }
+
+    @media (max-width: 520px) {
+      .app {
+        width: min(100% - 20px, 1120px);
+        padding-top: 16px;
+      }
+
+      .play-area,
+      .inventory-area {
+        padding: 14px;
+      }
+
+      .section-heading,
+      .recent-item,
+      .item-card {
+        align-items: stretch;
+        grid-template-columns: 1fr;
+      }
+
+      .section-heading {
+        display: grid;
+      }
+
+      .sell-button {
+        width: 100%;
+      }
+
+      .controls,
+      .upgrade-card {
+        grid-template-columns: 1fr;
+      }
+
+      .upgrade-button {
+        width: 100%;
+      }
+    }
+  </style>
+</head>
+<body>
+  <canvas class="world-canvas" id="worldCanvas" aria-hidden="true"></canvas>
+  <div class="world-fallback" id="worldFallback">当前浏览器无法创建 2D 画布，游戏仍可通过界面操作。</div>
+  <main class="app">
+    <header class="topbar">
+      <div>
+        <h1 id="titleText">拆礼物</h1>
+        <p class="subtitle" id="subtitleText">拆开盒子，收藏或出售道具，再用金币买更多盒子。</p>
+      </div>
+      <div class="top-actions">
+        <select class="language-select" id="languageSelect" aria-label="设置语言">
+          <option value="zh">中文</option>
+          <option value="en">English</option>
+        </select>
+        <div class="music-settings" id="musicSettings">
+          <button class="music-button" id="musicButton" type="button">音乐：开</button>
+          <label class="volume-label" id="volumeLabel" for="volumeSlider">音量</label>
+          <input class="volume-slider" id="volumeSlider" type="range" min="0" max="100" value="55">
+        </div>
+        <button class="reset-button" id="resetButton" type="button">重置存档</button>
+      </div>
+    </header>
+
+    <section class="stats" id="statsSection" aria-label="游戏数据">
+      <div class="stat">
+        <div class="stat-label" id="moneyLabel">金币</div>
+        <div class="stat-value" id="moneyValue">0</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label" id="boxLabel">箱子</div>
+        <div class="stat-value" id="boxValue">5</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label" id="openedLabel">已拆箱</div>
+        <div class="stat-value" id="openedValue">0</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label" id="earnedLabel">累计收入</div>
+        <div class="stat-value" id="earnedValue">0</div>
+      </div>
+    </section>
+
+    <section class="game-grid">
+      <div class="play-area">
+        <div class="section-heading">
+          <h2 id="giftSectionTitle">礼物盒</h2>
+          <span class="hint" id="boxHint">点击盒子拆开礼物</span>
+        </div>
+
+        <div class="gift-stage">
+          <button class="scene-open-button" id="giftButton" type="button" aria-label="拆开礼物盒">
+            <span id="giftLabel">拆开</span>
+          </button>
+        </div>
+
+        <div class="recent" aria-live="polite">
+          <div class="recent-title" id="recentTitle">最近获得</div>
+          <div class="recent-item" id="recentItem">还没有拆到道具</div>
+        </div>
+
+        <div class="controls">
+          <button class="open-button" id="openButton" type="button">拆 1 个箱子</button>
+          <button class="buy-button" id="buyButton" type="button">购买箱子：4 金币</button>
+          <button class="buy-max-button" id="buyMaxButton" type="button">买最多</button>
+        </div>
+
+        <div class="automation-area">
+          <div class="section-heading">
+            <h2 id="automationTitle">自动化工坊</h2>
+            <span class="hint" id="automationHint">升级后会自己开箱和赚钱</span>
+          </div>
+          <div class="automation-list" id="automationList"></div>
+        </div>
+      </div>
+
+      <div class="inventory-area">
+        <div class="section-heading">
+          <h2 id="inventoryTitle">背包</h2>
+          <span class="hint" id="inventoryHint">0 件道具</span>
+        </div>
+        <div class="inventory-list" id="inventoryList"></div>
+      </div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    const SAVE_KEY = "gift_incremental_save_v1";
+    const BOX_PRICE = 4;
+    const OPEN_ANIMATION_MS = 620;
+    const AUTO_TICK_MS = 1000;
+    const DEFAULT_LANG = "zh";
+    const supportedLangs = ["zh", "en"];
+
+    const items = [
+      { id: "paper_star", names: { zh: "纸星星", en: "Paper Star" }, rarity: "common", weight: 40, value: 3 },
+      { id: "candy_ring", names: { zh: "糖果戒指", en: "Candy Ring" }, rarity: "common", weight: 34, value: 5 },
+      { id: "plush_button", names: { zh: "绒布纽扣", en: "Plush Button" }, rarity: "common", weight: 22, value: 7 },
+      { id: "silver_bell", names: { zh: "银铃铛", en: "Silver Bell" }, rarity: "rare", weight: 16, value: 12 },
+      { id: "crystal_key", names: { zh: "水晶钥匙", en: "Crystal Key" }, rarity: "rare", weight: 8, value: 20 },
+      { id: "music_snowglobe", names: { zh: "音乐雪花球", en: "Music Snowglobe" }, rarity: "rare", weight: 5, value: 32 },
+      { id: "moon_locket", names: { zh: "月光吊坠", en: "Moon Locket" }, rarity: "epic", weight: 1.7, value: 60 },
+      { id: "tiny_dragon", names: { zh: "发条小龙", en: "Clockwork Dragon" }, rarity: "epic", weight: 0.9, value: 120 },
+      { id: "golden_crown", names: { zh: "金色王冠", en: "Golden Crown" }, rarity: "legendary", weight: 0.3, value: 220 },
+      { id: "wish_comet", names: { zh: "许愿彗星", en: "Wish Comet" }, rarity: "legendary", weight: 0.12, value: 520 }
+    ];
+
+    const upgradeDefs = [
+      { id: "autoOpen", baseCost: 25, costGrowth: 1.75 },
+      { id: "autoBuyer", baseCost: 60, costGrowth: 1.9 },
+      { id: "autoSellCommon", baseCost: 35, costGrowth: 2.1, maxLevel: 2 },
+      { id: "valueBoost", baseCost: 85, costGrowth: 2.15, maxLevel: 12 },
+      { id: "luckyWrap", baseCost: 140, costGrowth: 2.25, maxLevel: 10 }
+    ];
+
+    const text = {
+      zh: {
+        htmlLang: "zh-CN",
+        documentTitle: "拆礼物增量游戏",
+        title: "拆礼物",
+        subtitle: "拆开盒子，收藏或出售道具，再用金币买更多盒子。",
+        languageLabel: "设置语言",
+        musicOn: "音乐：开",
+        musicOff: "音乐：关",
+        volume: "音量",
+        reset: "重置存档",
+        statsAria: "游戏数据",
+        money: "金币",
+        boxes: "箱子",
+        opened: "已拆箱",
+        earned: "累计收入",
+        giftBox: "礼物盒",
+        openGiftAria: "拆开礼物盒",
+        hintHasBoxes: "点击盒子拆开礼物",
+        hintNoBoxes: "箱子用完了，可以出售道具买箱子",
+        openLabel: "拆开",
+        emptyLabel: "空了",
+        openingLabel: "打开中",
+        recentTitle: "最近获得",
+        noRecent: "还没有拆到道具",
+        sellValue: (value) => `可售 ${value} 金币`,
+        openButton: "拆 1 个箱子",
+        noBoxButton: "没有可拆的箱子",
+        buyButton: (price) => `购买箱子：${price} 金币`,
+        buyMax: "买最多",
+        buyShort: (missing) => `购买箱子：还差 ${missing} 金币`,
+        buyMaxShort: "金币不足",
+        automation: "自动化工坊",
+        automationHint: "升级后会自己开箱和赚钱",
+        worldFallback: "当前浏览器无法创建 2D 画布，游戏仍可通过界面操作。",
+        level: (level) => `等级 ${level}`,
+        upgradeCost: (cost) => `升级：${cost} 金币`,
+        maxed: "已满级",
+        upgradeLocked: (missing) => `还差 ${missing}`,
+        autoOpenTitle: "自动拆箱机",
+        autoOpenDesc: (level) => level > 0 ? `每秒自动拆 ${level} 个箱子。` : "购买后每秒自动拆 1 个箱子。",
+        autoBuyerTitle: "进货机器人",
+        autoBuyerDesc: (level) => level > 0 ? `每秒自动购买最多 ${level} 个箱子。` : "购买后会把金币自动变成新箱子。",
+        autoSellCommonTitle: "自动回收机",
+        autoSellCommonDesc: (level) => {
+          if (level === 0) return "购买后自动出售普通道具，让金币不停回流。";
+          if (level === 1) return "自动出售普通道具。下一级会连稀有道具也自动卖。";
+          return "自动出售普通和稀有道具。";
+        },
+        valueBoostTitle: "礼物估价台",
+        valueBoostDesc: (level) => level > 0 ? `所有道具售价提高 ${level * 15}%。` : "提高所有道具售价，越卖越赚。",
+        luckyWrapTitle: "幸运包装机",
+        luckyWrapDesc: (level) => level > 0 ? `稀有、史诗、传说道具出现率提高。` : "让高级道具更常从礼物里出现。",
+        inventory: "背包",
+        itemCount: (count) => `${count} 件道具`,
+        emptyInventory: "背包还是空的，拆开第一个礼物盒吧。",
+        quantityPrice: (quantity, value) => `数量 ${quantity} · 单价 ${value} 金币`,
+        sellOne: "出售 1 个",
+        noBoxesToast: "箱子用完了，攒够金币后可以买新箱子。",
+        notEnoughToast: (missing) => `金币不足，还差 ${missing} 金币。`,
+        boughtToast: "购买了 1 个箱子。",
+        boughtManyToast: (count) => `购买了 ${count} 个箱子。`,
+        gotToast: (name) => `获得 ${name}`,
+        soldToast: (name, value) => `出售 ${name}，获得 ${value} 金币。`,
+        upgradedToast: (name) => `${name} 已升级。`,
+        autoSoldToast: (value) => `自动回收获得 ${value} 金币。`,
+        resetConfirm: "确定要重置存档吗？金币、箱子和背包都会恢复初始状态。",
+        resetToast: "存档已重置。",
+        saveError: "存档读取失败，已使用新存档。",
+        languageToast: "语言已切换为中文。",
+        rarities: {
+          common: "普通",
+          rare: "稀有",
+          epic: "史诗",
+          legendary: "传说"
+        }
+      },
+      en: {
+        htmlLang: "en",
+        documentTitle: "Gift Unboxing Incremental Game",
+        title: "Gift Unboxing",
+        subtitle: "Open boxes, keep or sell items, then buy more boxes with coins.",
+        languageLabel: "Set language",
+        musicOn: "Music: On",
+        musicOff: "Music: Off",
+        volume: "Volume",
+        reset: "Reset Save",
+        statsAria: "Game stats",
+        money: "Coins",
+        boxes: "Boxes",
+        opened: "Opened",
+        earned: "Total Earned",
+        giftBox: "Gift Box",
+        openGiftAria: "Open gift box",
+        hintHasBoxes: "Click the box to open a gift",
+        hintNoBoxes: "No boxes left. Sell items to buy more boxes.",
+        openLabel: "Open",
+        emptyLabel: "Empty",
+        openingLabel: "Opening",
+        recentTitle: "Latest Item",
+        noRecent: "No items yet",
+        sellValue: (value) => `Sells for ${value} coins`,
+        openButton: "Open 1 Box",
+        noBoxButton: "No Boxes to Open",
+        buyButton: (price) => `Buy Box: ${price} Coins`,
+        buyMax: "Buy Max",
+        buyShort: (missing) => `Buy Box: Need ${missing} More`,
+        buyMaxShort: "Need Coins",
+        automation: "Automation Workshop",
+        automationHint: "Upgrades open boxes and earn coins for you",
+        worldFallback: "This browser could not create a 2D canvas. The game still works through the overlay UI.",
+        level: (level) => `Level ${level}`,
+        upgradeCost: (cost) => `Upgrade: ${cost} Coins`,
+        maxed: "Maxed",
+        upgradeLocked: (missing) => `Need ${missing}`,
+        autoOpenTitle: "Auto Opener",
+        autoOpenDesc: (level) => level > 0 ? `Automatically opens ${level} boxes per second.` : "Buy to automatically open 1 box per second.",
+        autoBuyerTitle: "Restock Bot",
+        autoBuyerDesc: (level) => level > 0 ? `Automatically buys up to ${level} boxes per second.` : "Buy to turn coins into new boxes automatically.",
+        autoSellCommonTitle: "Recycler",
+        autoSellCommonDesc: (level) => {
+          if (level === 0) return "Buy to automatically sell common items and keep coins flowing.";
+          if (level === 1) return "Automatically sells common items. Next level also sells rare items.";
+          return "Automatically sells common and rare items.";
+        },
+        valueBoostTitle: "Appraisal Desk",
+        valueBoostDesc: (level) => level > 0 ? `All item sale values are ${level * 15}% higher.` : "Raises all item sale values so every box pays better.",
+        luckyWrapTitle: "Lucky Wrapper",
+        luckyWrapDesc: (level) => level > 0 ? `Rare, epic, and legendary items appear more often.` : "Makes higher-rarity items appear more often.",
+        inventory: "Inventory",
+        itemCount: (count) => `${count} ${count === 1 ? "item" : "items"}`,
+        emptyInventory: "Your inventory is empty. Open your first gift box.",
+        quantityPrice: (quantity, value) => `Qty ${quantity} · Value ${value} coins`,
+        sellOne: "Sell 1",
+        noBoxesToast: "No boxes left. Earn enough coins to buy another one.",
+        notEnoughToast: (missing) => `Not enough coins. Need ${missing} more.`,
+        boughtToast: "Bought 1 box.",
+        boughtManyToast: (count) => `Bought ${count} boxes.`,
+        gotToast: (name) => `Got ${name}`,
+        soldToast: (name, value) => `Sold ${name} for ${value} coins.`,
+        upgradedToast: (name) => `${name} upgraded.`,
+        autoSoldToast: (value) => `Recycler earned ${value} coins.`,
+        resetConfirm: "Reset your save? Coins, boxes, and inventory will return to the starting state.",
+        resetToast: "Save reset.",
+        saveError: "Could not read the save. Started a new one.",
+        languageToast: "Language switched to English.",
+        rarities: {
+          common: "Common",
+          rare: "Rare",
+          epic: "Epic",
+          legendary: "Legendary"
+        }
+      }
+    };
+
+    const initialState = {
+      lang: DEFAULT_LANG,
+      money: 0,
+      boxes: 5,
+      lastReward: null,
+      inventory: {},
+      settings: {
+        music: true,
+        volume: 0.55
+      },
+      upgrades: {
+        autoOpen: 0,
+        autoBuyer: 0,
+        autoSellCommon: 0,
+        valueBoost: 0,
+        luckyWrap: 0
+      },
+      stats: {
+        opened: 0,
+        earned: 0
+      }
+    };
+
+    let state = loadState();
+    let isOpening = false;
+    let toastTimer = null;
+    let autoTickTimer = null;
+
+    const titleText = document.getElementById("titleText");
+    const subtitleText = document.getElementById("subtitleText");
+    const languageSelect = document.getElementById("languageSelect");
+    const statsSection = document.getElementById("statsSection");
+    const moneyLabel = document.getElementById("moneyLabel");
+    const boxLabel = document.getElementById("boxLabel");
+    const openedLabel = document.getElementById("openedLabel");
+    const earnedLabel = document.getElementById("earnedLabel");
+    const giftSectionTitle = document.getElementById("giftSectionTitle");
+    const recentTitle = document.getElementById("recentTitle");
+    const inventoryTitle = document.getElementById("inventoryTitle");
+    const moneyValue = document.getElementById("moneyValue");
+    const boxValue = document.getElementById("boxValue");
+    const openedValue = document.getElementById("openedValue");
+    const earnedValue = document.getElementById("earnedValue");
+    const boxHint = document.getElementById("boxHint");
+    const inventoryHint = document.getElementById("inventoryHint");
+    const giftButton = document.getElementById("giftButton");
+    const giftLabel = document.getElementById("giftLabel");
+    const openButton = document.getElementById("openButton");
+    const buyButton = document.getElementById("buyButton");
+    const buyMaxButton = document.getElementById("buyMaxButton");
+    const musicButton = document.getElementById("musicButton");
+    const volumeLabel = document.getElementById("volumeLabel");
+    const volumeSlider = document.getElementById("volumeSlider");
+    const resetButton = document.getElementById("resetButton");
+    const recentItem = document.getElementById("recentItem");
+    const inventoryList = document.getElementById("inventoryList");
+    const automationTitle = document.getElementById("automationTitle");
+    const automationHint = document.getElementById("automationHint");
+    const automationList = document.getElementById("automationList");
+    const worldCanvas = document.getElementById("worldCanvas");
+    const worldFallback = document.getElementById("worldFallback");
+    const toast = document.getElementById("toast");
+
+    const world = {
+      ready: false,
+      ctx: null,
+      width: 0,
+      height: 0,
+      openStart: 0,
+      rewardUntil: 0,
+      rewardColor: "#ffd65a",
+      automationEvents: []
+    };
+
+    const audio = {
+      ctx: null,
+      master: null,
+      musicGain: null,
+      sfxGain: null,
+      delay: null,
+      enabled: false,
+      wanted: true,
+      volume: 0.55,
+      interval: null,
+      step: 0,
+      nextTime: 0,
+      bpm: 128
+    };
+
+    function loadState() {
+      try {
+        const rawSave = localStorage.getItem(SAVE_KEY);
+        if (!rawSave) {
+          return cloneInitialState();
+        }
+
+        const parsed = JSON.parse(rawSave);
+        return {
+          lang: supportedLangs.includes(parsed.lang) ? parsed.lang : DEFAULT_LANG,
+          money: Number.isFinite(parsed.money) ? parsed.money : 0,
+          boxes: Number.isFinite(parsed.boxes) ? parsed.boxes : 5,
+          lastReward: typeof parsed.lastReward === "string" ? parsed.lastReward : null,
+          inventory: parsed.inventory && typeof parsed.inventory === "object" ? parsed.inventory : {},
+          settings: {
+            music: typeof parsed.settings?.music === "boolean" ? parsed.settings.music : true,
+            volume: Number.isFinite(parsed.settings?.volume) ? Math.min(1, Math.max(0, parsed.settings.volume)) : 0.55
+          },
+          upgrades: {
+            autoOpen: Number.isFinite(parsed.upgrades?.autoOpen) ? parsed.upgrades.autoOpen : 0,
+            autoBuyer: Number.isFinite(parsed.upgrades?.autoBuyer) ? parsed.upgrades.autoBuyer : 0,
+            autoSellCommon: Number.isFinite(parsed.upgrades?.autoSellCommon) ? parsed.upgrades.autoSellCommon : 0,
+            valueBoost: Number.isFinite(parsed.upgrades?.valueBoost) ? parsed.upgrades.valueBoost : 0,
+            luckyWrap: Number.isFinite(parsed.upgrades?.luckyWrap) ? parsed.upgrades.luckyWrap : 0
+          },
+          stats: {
+            opened: Number.isFinite(parsed.stats?.opened) ? parsed.stats.opened : 0,
+            earned: Number.isFinite(parsed.stats?.earned) ? parsed.stats.earned : 0
+          }
+        };
+      } catch (error) {
+        console.warn(text[DEFAULT_LANG].saveError, error);
+        return cloneInitialState();
+      }
+    }
+
+    function cloneInitialState() {
+      return JSON.parse(JSON.stringify(initialState));
+    }
+
+    function saveState() {
+      localStorage.setItem(SAVE_KEY, JSON.stringify(state));
+    }
+
+    function createAudioContext() {
+      if (audio.ctx) {
+        return audio.ctx;
+      }
+
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) {
+        return null;
+      }
+
+      const ctx = new AudioContextClass();
+      audio.ctx = ctx;
+      audio.master = ctx.createGain();
+      audio.master.gain.value = audio.volume;
+      audio.musicGain = ctx.createGain();
+      audio.musicGain.gain.value = 0.18;
+      audio.sfxGain = ctx.createGain();
+      audio.sfxGain.gain.value = 0.26;
+      audio.delay = ctx.createDelay(0.5);
+      audio.delay.delayTime.value = 0.18;
+      const feedback = ctx.createGain();
+      feedback.gain.value = 0.18;
+      const delayFilter = ctx.createBiquadFilter();
+      delayFilter.type = "lowpass";
+      delayFilter.frequency.value = 1400;
+
+      audio.delay.connect(delayFilter);
+      delayFilter.connect(feedback);
+      feedback.connect(audio.delay);
+      delayFilter.connect(audio.master);
+      audio.musicGain.connect(audio.master);
+      audio.sfxGain.connect(audio.master);
+      audio.master.connect(ctx.destination);
+      return ctx;
+    }
+
+    function applyAudioSettings() {
+      audio.wanted = state.settings.music;
+      audio.volume = state.settings.volume;
+      if (audio.master) {
+        audio.master.gain.setTargetAtTime(audio.volume, audio.ctx.currentTime, 0.025);
+      }
+      if (volumeSlider) {
+        volumeSlider.value = Math.round(audio.volume * 100);
+      }
+    }
+
+    function softEnvelope(gain, time, attack, decay, peak, sustain = 0.0001) {
+      gain.gain.cancelScheduledValues(time);
+      gain.gain.setValueAtTime(0.0001, time);
+      gain.gain.exponentialRampToValueAtTime(Math.max(peak, 0.0002), time + attack);
+      gain.gain.exponentialRampToValueAtTime(Math.max(sustain, 0.0001), time + attack + decay);
+    }
+
+    function playTone({ frequency, time, duration = 0.18, type = "sine", gain = 0.12, destination = audio.sfxGain, slideTo = null }) {
+      const ctx = createAudioContext();
+      if (!ctx || !destination) {
+        return;
+      }
+
+      const osc = ctx.createOscillator();
+      const amp = ctx.createGain();
+      const filter = ctx.createBiquadFilter();
+      osc.type = type;
+      osc.frequency.setValueAtTime(frequency, time);
+      if (slideTo) {
+        osc.frequency.exponentialRampToValueAtTime(slideTo, time + duration);
+      }
+      filter.type = "lowpass";
+      filter.frequency.setValueAtTime(1800, time);
+      filter.Q.value = 0.7;
+      softEnvelope(amp, time, 0.012, duration, gain);
+      osc.connect(filter);
+      filter.connect(amp);
+      amp.connect(destination);
+      osc.start(time);
+      osc.stop(time + duration + 0.05);
+    }
+
+    function playNoise(time, duration = 0.08, gain = 0.08, frequency = 900) {
+      const ctx = createAudioContext();
+      if (!ctx) {
+        return;
+      }
+
+      const length = Math.max(1, Math.floor(ctx.sampleRate * duration));
+      const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < length; i += 1) {
+        data[i] = (Math.random() * 2 - 1) * (1 - i / length);
+      }
+      const source = ctx.createBufferSource();
+      const filter = ctx.createBiquadFilter();
+      const amp = ctx.createGain();
+      source.buffer = buffer;
+      filter.type = "bandpass";
+      filter.frequency.value = frequency;
+      filter.Q.value = 0.7;
+      softEnvelope(amp, time, 0.006, duration, gain);
+      source.connect(filter);
+      filter.connect(amp);
+      amp.connect(audio.sfxGain);
+      source.start(time);
+    }
+
+    function scheduleBeatStep(time, step) {
+      const chord = [261.63, 329.63, 392, 493.88];
+      const bass = step % 8 < 4 ? 130.81 : 146.83;
+      const melody = [392, 493.88, 440, 392, 587.33, 493.88, 440, 523.25][step % 8];
+
+      if (step % 4 === 0) {
+        playTone({ frequency: bass, slideTo: bass * 0.62, time, duration: 0.13, type: "sine", gain: 0.16, destination: audio.musicGain });
+      }
+      if (step % 4 === 2) {
+        playNoise(time, 0.05, 0.045, 620);
+      }
+      if (step % 2 === 1) {
+        playTone({ frequency: 920, slideTo: 760, time, duration: 0.045, type: "triangle", gain: 0.035, destination: audio.musicGain });
+      }
+      if ([0, 3, 6, 7, 10, 13].includes(step % 16)) {
+        playTone({ frequency: melody, time, duration: 0.1, type: "triangle", gain: 0.052, destination: audio.musicGain });
+        playTone({ frequency: melody * 1.5, time: time + 0.01, duration: 0.08, type: "sine", gain: 0.018, destination: audio.delay });
+      }
+      if (step % 8 === 4) {
+        for (const note of chord) {
+          playTone({ frequency: note, time, duration: 0.16, type: "sine", gain: 0.018, destination: audio.musicGain });
+        }
+      }
+    }
+
+    function scheduler() {
+      const ctx = audio.ctx;
+      if (!ctx || !audio.enabled) {
+        return;
+      }
+
+      const stepDuration = 60 / audio.bpm / 4;
+      while (audio.nextTime < ctx.currentTime + 0.12) {
+        scheduleBeatStep(audio.nextTime, audio.step);
+        audio.nextTime += stepDuration;
+        audio.step = (audio.step + 1) % 16;
+      }
+    }
+
+    function startMusic() {
+      const ctx = createAudioContext();
+      if (!ctx) {
+        return;
+      }
+
+      audio.wanted = true;
+      ctx.resume();
+      audio.enabled = true;
+      audio.nextTime = ctx.currentTime + 0.04;
+      window.clearInterval(audio.interval);
+      audio.interval = window.setInterval(scheduler, 35);
+      renderStaticText();
+    }
+
+    function stopMusic() {
+      audio.wanted = false;
+      audio.enabled = false;
+      window.clearInterval(audio.interval);
+      audio.interval = null;
+      renderStaticText();
+    }
+
+    function toggleMusic() {
+      if (audio.enabled) {
+        state.settings.music = false;
+        saveState();
+        stopMusic();
+      } else {
+        state.settings.music = true;
+        saveState();
+        startMusic();
+      }
+    }
+
+    function unlockAudioForSfx() {
+      const ctx = createAudioContext();
+      ctx?.resume();
+      if (audio.wanted && !audio.enabled) {
+        startMusic();
+      }
+    }
+
+    function playSfx(kind) {
+      const ctx = createAudioContext();
+      if (!ctx) {
+        return;
+      }
+
+      const now = ctx.currentTime + 0.01;
+      if (kind === "open") {
+        playTone({ frequency: 240, slideTo: 360, time: now, duration: 0.11, type: "triangle", gain: 0.11 });
+        playNoise(now + 0.04, 0.09, 0.055, 1150);
+      } else if (kind === "reward") {
+        [523.25, 659.25, 783.99].forEach((note, index) => {
+          playTone({ frequency: note, time: now + index * 0.045, duration: 0.16, type: "sine", gain: 0.075, destination: index === 2 ? audio.delay : audio.sfxGain });
+        });
+      } else if (kind === "sell") {
+        playTone({ frequency: 440, time: now, duration: 0.08, type: "triangle", gain: 0.07 });
+        playTone({ frequency: 660, time: now + 0.055, duration: 0.09, type: "triangle", gain: 0.06 });
+      } else if (kind === "buy") {
+        playTone({ frequency: 196, slideTo: 260, time: now, duration: 0.1, type: "sine", gain: 0.075 });
+      } else if (kind === "upgrade") {
+        [392, 493.88, 587.33, 783.99].forEach((note, index) => {
+          playTone({ frequency: note, time: now + index * 0.05, duration: 0.13, type: "triangle", gain: 0.065, destination: audio.sfxGain });
+        });
+      }
+    }
+
+    function t() {
+      return text[state.lang] || text[DEFAULT_LANG];
+    }
+
+    function formatNumber(value) {
+      const locale = state.lang === "en" ? "en-US" : "zh-CN";
+      return new Intl.NumberFormat(locale).format(value);
+    }
+
+    function getItemById(id) {
+      return items.find((item) => item.id === id);
+    }
+
+    function getItemName(item) {
+      return item.names[state.lang] || item.names[DEFAULT_LANG];
+    }
+
+    function getRarityName(rarity) {
+      return t().rarities[rarity] || rarity;
+    }
+
+    function getRarityColor(rarity) {
+      const colors = {
+        common: "#b6c0cc",
+        rare: "#37a2ff",
+        epic: "#c36bff",
+        legendary: "#ffb32b"
+      };
+      return colors[rarity] || colors.common;
+    }
+
+    function getItemValue(item) {
+      const boost = state.upgrades.valueBoost || 0;
+      return Math.round(item.value * (1 + boost * 0.15));
+    }
+
+    function getUpgradeDef(id) {
+      return upgradeDefs.find((upgrade) => upgrade.id === id);
+    }
+
+    function getUpgradeCost(id) {
+      const upgrade = getUpgradeDef(id);
+      const level = state.upgrades[id] || 0;
+      if (!upgrade || (upgrade.maxLevel && level >= upgrade.maxLevel)) {
+        return Infinity;
+      }
+
+      return Math.round(upgrade.baseCost * Math.pow(upgrade.costGrowth, level));
+    }
+
+    function getUpgradeText(id) {
+      const copy = t();
+      const level = state.upgrades[id] || 0;
+      const map = {
+        autoOpen: {
+          title: copy.autoOpenTitle,
+          desc: copy.autoOpenDesc(level)
+        },
+        autoBuyer: {
+          title: copy.autoBuyerTitle,
+          desc: copy.autoBuyerDesc(level)
+        },
+        autoSellCommon: {
+          title: copy.autoSellCommonTitle,
+          desc: copy.autoSellCommonDesc(level)
+        },
+        valueBoost: {
+          title: copy.valueBoostTitle,
+          desc: copy.valueBoostDesc(level)
+        },
+        luckyWrap: {
+          title: copy.luckyWrapTitle,
+          desc: copy.luckyWrapDesc(level)
+        }
+      };
+
+      return map[id];
+    }
+
+    function shouldAutoSell(item) {
+      const level = state.upgrades.autoSellCommon || 0;
+      return level >= 2 ? ["common", "rare"].includes(item.rarity) : level >= 1 && item.rarity === "common";
+    }
+
+    function addReward(reward) {
+      if (shouldAutoSell(reward)) {
+        const value = getItemValue(reward);
+        state.money += value;
+        state.stats.earned += value;
+        return "sold";
+      }
+
+      state.inventory[reward.id] = (state.inventory[reward.id] || 0) + 1;
+      return "kept";
+    }
+
+    function openOneInstant() {
+      if (state.boxes <= 0) {
+        return null;
+      }
+
+      state.boxes -= 1;
+      state.stats.opened += 1;
+      const reward = rollItem();
+      state.lastReward = reward.id;
+      addReward(reward);
+      return reward;
+    }
+
+    function rollItem() {
+      const luck = state.upgrades.luckyWrap || 0;
+      const weightedItems = items.map((item) => {
+        const multiplier = item.rarity === "legendary"
+          ? 1 + luck * 0.65
+          : item.rarity === "epic"
+            ? 1 + luck * 0.42
+            : item.rarity === "rare"
+              ? 1 + luck * 0.22
+              : 1;
+        return { item, weight: item.weight * multiplier };
+      });
+      const totalWeight = weightedItems.reduce((sum, entry) => sum + entry.weight, 0);
+      let roll = Math.random() * totalWeight;
+
+      for (const { item, weight } of weightedItems) {
+        roll -= weight;
+        if (roll <= 0) {
+          return item;
+        }
+      }
+
+      return items[0];
+    }
+
+    function resizeWorld() {
+      if (!world.ctx) {
+        return;
+      }
+
+      const ratio = Math.min(window.devicePixelRatio || 1, 2);
+      const width = Math.max(1, Math.floor(worldCanvas.clientWidth * ratio));
+      const height = Math.max(1, Math.floor(worldCanvas.clientHeight * ratio));
+      if (world.width === width && world.height === height) {
+        return;
+      }
+
+      world.width = width;
+      world.height = height;
+      worldCanvas.width = width;
+      worldCanvas.height = height;
+    }
+
+    function initGameWorld() {
+      world.ctx = worldCanvas.getContext("2d");
+      if (!world.ctx) {
+        document.body.classList.add("canvas-missing");
+        return;
+      }
+
+      world.ready = true;
+      resizeWorld();
+      requestAnimationFrame(renderWorld);
+    }
+
+    function roundedRect(ctx, x, y, width, height, radius) {
+      const r = Math.min(radius, width / 2, height / 2);
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + width, y, x + width, y + height, r);
+      ctx.arcTo(x + width, y + height, x, y + height, r);
+      ctx.arcTo(x, y + height, x, y, r);
+      ctx.arcTo(x, y, x + width, y, r);
+      ctx.closePath();
+    }
+
+    function fillRounded(ctx, x, y, width, height, radius, fill) {
+      roundedRect(ctx, x, y, width, height, radius);
+      ctx.fillStyle = fill;
+      ctx.fill();
+    }
+
+    function strokeRounded(ctx, x, y, width, height, radius, stroke, lineWidth) {
+      roundedRect(ctx, x, y, width, height, radius);
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = lineWidth;
+      ctx.stroke();
+    }
+
+    function drawStar(ctx, x, y, radius, color, rotation = 0) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(rotation);
+      ctx.beginPath();
+      for (let i = 0; i < 10; i += 1) {
+        const angle = -Math.PI / 2 + i * Math.PI / 5;
+        const r = i % 2 === 0 ? radius : radius * 0.42;
+        ctx.lineTo(Math.cos(angle) * r, Math.sin(angle) * r);
+      }
+      ctx.closePath();
+      ctx.fillStyle = color;
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawBackground(ctx, width, height, time) {
+      const bg = ctx.createLinearGradient(0, 0, width, height);
+      bg.addColorStop(0, "#171528");
+      bg.addColorStop(0.48, "#281a33");
+      bg.addColorStop(1, "#101826");
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, width, height);
+
+      const glow = ctx.createRadialGradient(width * 0.62, height * 0.5, 20, width * 0.62, height * 0.5, Math.min(width, height) * 0.55);
+      glow.addColorStop(0, "rgba(255, 205, 87, 0.22)");
+      glow.addColorStop(0.42, "rgba(215, 68, 125, 0.12)");
+      glow.addColorStop(1, "rgba(255, 255, 255, 0)");
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 0, width, height);
+
+      ctx.save();
+      ctx.globalAlpha = 0.68;
+      ctx.strokeStyle = "rgba(255, 231, 177, 0.48)";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(width * 0.2, height * 0.18);
+      ctx.quadraticCurveTo(width * 0.5, height * 0.1, width * 0.82, height * 0.19);
+      ctx.stroke();
+      for (let i = 0; i < 12; i += 1) {
+        const t = i / 11;
+        const x = width * (0.2 + 0.62 * t);
+        const y = height * (0.18 + Math.sin(t * Math.PI) * -0.055 + Math.sin(time * 0.002 + i) * 0.006);
+        ctx.fillStyle = i % 3 === 0 ? "#ff6f9b" : i % 3 === 1 ? "#ffd76b" : "#6ad7ff";
+        ctx.beginPath();
+        ctx.moveTo(x - 7, y);
+        ctx.lineTo(x + 7, y);
+        ctx.lineTo(x, y + 18);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+
+      for (let i = 0; i < 38; i += 1) {
+        const x = (Math.sin(i * 17.23) * 0.5 + 0.5) * width;
+        const y = (Math.sin(i * 9.71 + 2) * 0.5 + 0.5) * height * 0.72;
+        const twinkle = 0.35 + Math.sin(time * 0.002 + i) * 0.25;
+        ctx.globalAlpha = Math.max(0.12, twinkle);
+        drawStar(ctx, x, y, 3 + (i % 3), i % 2 ? "#fff3bb" : "#ffd4ec", time * 0.001 + i);
+      }
+      ctx.globalAlpha = 1;
+
+      const floor = ctx.createLinearGradient(0, height * 0.72, 0, height);
+      floor.addColorStop(0, "rgba(42, 33, 57, 0)");
+      floor.addColorStop(1, "rgba(10, 8, 16, 0.82)");
+      ctx.fillStyle = floor;
+      ctx.fillRect(0, height * 0.62, width, height * 0.38);
+    }
+
+    function drawRibbonLoop(ctx, x, y, width, height, flip) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(flip, 1);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.bezierCurveTo(width * 0.2, -height * 0.75, width * 1.08, -height * 0.62, width * 1.1, 0);
+      ctx.bezierCurveTo(width * 1.08, height * 0.62, width * 0.18, height * 0.72, 0, 0);
+      ctx.fillStyle = "#ffd75f";
+      ctx.fill();
+      ctx.strokeStyle = "#fff1a7";
+      ctx.lineWidth = Math.max(2, width * 0.06);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(width * 0.48, 0, width * 0.25, height * 0.24, 0, 0, Math.PI * 2);
+      ctx.fillStyle = "#c98516";
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawSmallGift(ctx, x, y, size, color = "#e9444d") {
+      fillRounded(ctx, x - size * 0.5, y - size * 0.32, size, size * 0.64, size * 0.1, color);
+      fillRounded(ctx, x - size * 0.08, y - size * 0.34, size * 0.16, size * 0.68, size * 0.04, "#ffd75f");
+      fillRounded(ctx, x - size * 0.54, y - size * 0.08, size * 1.08, size * 0.16, size * 0.04, "#ffd75f");
+      fillRounded(ctx, x - size * 0.56, y - size * 0.48, size * 1.12, size * 0.22, size * 0.07, "#ff6868");
+      ctx.beginPath();
+      ctx.ellipse(x - size * 0.16, y - size * 0.55, size * 0.18, size * 0.11, -0.45, 0, Math.PI * 2);
+      ctx.ellipse(x + size * 0.16, y - size * 0.55, size * 0.18, size * 0.11, 0.45, 0, Math.PI * 2);
+      ctx.fillStyle = "#ffd75f";
+      ctx.fill();
+    }
+
+    function drawMachine(ctx, x, y, w, h, label, active, color) {
+      ctx.save();
+      ctx.globalAlpha = active ? 1 : 0.34;
+      fillRounded(ctx, x - w / 2, y - h / 2, w, h, 14, active ? "rgba(36, 43, 70, 0.94)" : "rgba(43, 43, 56, 0.72)");
+      strokeRounded(ctx, x - w / 2, y - h / 2, w, h, 14, active ? color : "rgba(255,255,255,0.16)", 3);
+      fillRounded(ctx, x - w * 0.34, y - h * 0.18, w * 0.68, h * 0.28, 8, active ? color : "rgba(255,255,255,0.18)");
+      ctx.fillStyle = "#fff6dc";
+      ctx.font = "bold 15px Microsoft YaHei, Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(label, x, y + h * 0.34);
+      ctx.restore();
+    }
+
+    function drawAutomationWorld(ctx, width, height, time, scale) {
+      const autoOpen = state.upgrades.autoOpen || 0;
+      const autoBuyer = state.upgrades.autoBuyer || 0;
+      const autoSell = state.upgrades.autoSellCommon || 0;
+      const valueBoost = state.upgrades.valueBoost || 0;
+      const luckyWrap = state.upgrades.luckyWrap || 0;
+      const baseY = height * 0.77;
+      const leftX = width * 0.43;
+      const centerX = width * 0.64;
+      const rightX = width * 0.83;
+
+      ctx.save();
+      ctx.lineCap = "round";
+      ctx.strokeStyle = "rgba(255, 218, 112, 0.6)";
+      ctx.lineWidth = 8 * scale;
+      ctx.beginPath();
+      ctx.moveTo(leftX, baseY);
+      ctx.lineTo(centerX - 110 * scale, baseY);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(centerX + 130 * scale, baseY);
+      ctx.lineTo(rightX, baseY);
+      ctx.stroke();
+      for (let i = 0; i < 10; i += 1) {
+        const x = leftX + ((time * 0.04 + i * 42) % Math.max(1, (rightX - leftX)));
+        ctx.fillStyle = "rgba(255, 255, 255, 0.32)";
+        ctx.fillRect(x, baseY - 5 * scale, 18 * scale, 10 * scale);
+      }
+
+      const labels = state.lang === "en"
+        ? { buy: "Restock", open: "Opener", sell: "Recycle", value: "Value", luck: "Luck" }
+        : { buy: "进货", open: "拆箱机", sell: "回收", value: "估价", luck: "幸运" };
+      drawMachine(ctx, leftX - 78 * scale, baseY - 60 * scale, 122 * scale, 76 * scale, autoBuyer > 0 ? `${labels.buy} x${autoBuyer}` : labels.buy, autoBuyer > 0, "#5fd1ff");
+      drawMachine(ctx, centerX, baseY - 84 * scale, 132 * scale, 84 * scale, autoOpen > 0 ? `${labels.open} x${autoOpen}` : labels.open, autoOpen > 0, "#ff6f8f");
+      drawMachine(ctx, rightX + 72 * scale, baseY - 58 * scale, 126 * scale, 76 * scale, autoSell > 0 ? `${labels.sell} ${autoSell}` : labels.sell, autoSell > 0, "#79e08f");
+
+      if (valueBoost > 0) {
+        drawMachine(ctx, width * 0.46, height * 0.38, 118 * scale, 66 * scale, `${labels.value} +${valueBoost * 15}%`, true, "#ffd35a");
+      }
+
+      if (luckyWrap > 0) {
+        drawMachine(ctx, width * 0.78, height * 0.34, 126 * scale, 70 * scale, `${labels.luck} ${luckyWrap}`, true, "#c879ff");
+        for (let i = 0; i < 7; i += 1) {
+          const angle = time * 0.002 + i * Math.PI * 2 / 7;
+          drawStar(ctx, width * 0.78 + Math.cos(angle) * 78 * scale, height * 0.34 + Math.sin(angle) * 36 * scale, 6 * scale, i % 2 ? "#ffd75f" : "#c879ff", angle);
+        }
+      }
+
+      world.automationEvents = world.automationEvents.filter((event) => time - event.start < event.duration);
+      for (const event of world.automationEvents) {
+        const p = Math.min(1, (time - event.start) / event.duration);
+        if (event.type === "buy") {
+          const x = leftX + (centerX - leftX - 96 * scale) * p;
+          const y = baseY - 26 * scale - Math.sin(p * Math.PI) * 18 * scale;
+          drawSmallGift(ctx, x, y, 34 * scale, "#ee4b52");
+        } else if (event.type === "open") {
+          const angle = p * Math.PI * 2;
+          ctx.strokeStyle = "#ff9ab0";
+          ctx.lineWidth = 7 * scale;
+          ctx.beginPath();
+          ctx.moveTo(centerX - 40 * scale, baseY - 92 * scale);
+          ctx.lineTo(centerX + Math.cos(angle) * 62 * scale, baseY - 150 * scale + Math.sin(angle) * 18 * scale);
+          ctx.stroke();
+          drawStar(ctx, centerX + Math.cos(angle) * 74 * scale, baseY - 155 * scale + Math.sin(angle) * 22 * scale, 12 * scale, event.color, angle);
+        } else if (event.type === "sell") {
+          const x = centerX + (rightX - centerX + 72 * scale) * p;
+          const y = baseY - 72 * scale - Math.sin(p * Math.PI) * 28 * scale;
+          ctx.fillStyle = "#ffd75f";
+          ctx.beginPath();
+          ctx.arc(x, y, 11 * scale, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#7a4d00";
+          ctx.font = `bold ${13 * scale}px Segoe UI, sans-serif`;
+          ctx.textAlign = "center";
+          ctx.fillText("$", x, y + 4 * scale);
+        }
+      }
+
+      ctx.restore();
+    }
+
+    function drawGiftWorld(ctx, width, height, time) {
+      const openProgress = world.openStart > 0 ? Math.min(1, (time - world.openStart) / OPEN_ANIMATION_MS) : 0;
+      const rewardProgress = Math.max(0, Math.min(1, (world.rewardUntil - time) / 900));
+      const scale = Math.min(width, height) / 620;
+      const cx = width * 0.64;
+      const cy = height * 0.6 + Math.sin(time * 0.002) * 8 * scale;
+      const bodyW = 250 * scale;
+      const bodyH = 185 * scale;
+      const lidW = 290 * scale;
+      const lidH = 58 * scale;
+      const ribbonW = 42 * scale;
+      const ribbonH = 40 * scale;
+      const bounce = Math.sin(openProgress * Math.PI) * 22 * scale;
+
+      ctx.save();
+      ctx.translate(cx, cy - bounce);
+      ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+      ctx.beginPath();
+      ctx.ellipse(0, bodyH * 0.68 + bounce, bodyW * 0.62, 24 * scale, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      const bodyGrad = ctx.createLinearGradient(-bodyW / 2, -bodyH / 2, bodyW / 2, bodyH / 2);
+      bodyGrad.addColorStop(0, "#ff6562");
+      bodyGrad.addColorStop(0.55, "#e53f48");
+      bodyGrad.addColorStop(1, "#a91e35");
+      fillRounded(ctx, -bodyW / 2, -bodyH / 2, bodyW, bodyH, 18 * scale, bodyGrad);
+      strokeRounded(ctx, -bodyW / 2, -bodyH / 2, bodyW, bodyH, 18 * scale, "rgba(255,255,255,0.22)", 3 * scale);
+
+      fillRounded(ctx, -ribbonW / 2, -bodyH / 2 - 4 * scale, ribbonW, bodyH + 8 * scale, 8 * scale, "#ffd85f");
+      fillRounded(ctx, -bodyW / 2 - 8 * scale, -ribbonH / 2, bodyW + 16 * scale, ribbonH, 9 * scale, "#ffcf43");
+      fillRounded(ctx, -ribbonW / 2 + 6 * scale, -bodyH / 2, 8 * scale, bodyH, 4 * scale, "rgba(255,255,255,0.28)");
+      fillRounded(ctx, -bodyW / 2, -ribbonH / 2 + 5 * scale, bodyW, 8 * scale, 4 * scale, "rgba(255,255,255,0.2)");
+
+      ctx.save();
+      ctx.translate(0, -bodyH / 2 - 28 * scale - openProgress * 90 * scale);
+      ctx.rotate(-openProgress * 0.55);
+      const lidGrad = ctx.createLinearGradient(-lidW / 2, -lidH / 2, lidW / 2, lidH / 2);
+      lidGrad.addColorStop(0, "#ff7770");
+      lidGrad.addColorStop(0.62, "#eb4247");
+      lidGrad.addColorStop(1, "#b8283a");
+      fillRounded(ctx, -lidW / 2, -lidH / 2, lidW, lidH, 16 * scale, lidGrad);
+      strokeRounded(ctx, -lidW / 2, -lidH / 2, lidW, lidH, 16 * scale, "rgba(255,255,255,0.24)", 3 * scale);
+      fillRounded(ctx, -ribbonW / 2, -lidH / 2 - 3 * scale, ribbonW, lidH + 6 * scale, 8 * scale, "#ffda66");
+      fillRounded(ctx, -lidW / 2 - 4 * scale, -9 * scale, lidW + 8 * scale, 18 * scale, 8 * scale, "#ffd14d");
+
+      const bowY = -lidH / 2 - 18 * scale;
+      drawRibbonLoop(ctx, -8 * scale, bowY, 78 * scale, 46 * scale, -1);
+      drawRibbonLoop(ctx, 8 * scale, bowY, 78 * scale, 46 * scale, 1);
+      fillRounded(ctx, -22 * scale, bowY - 18 * scale, 44 * scale, 36 * scale, 10 * scale, "#ffc83f");
+      ctx.beginPath();
+      ctx.moveTo(-32 * scale, bowY + 18 * scale);
+      ctx.lineTo(-72 * scale, bowY + 78 * scale);
+      ctx.lineTo(-24 * scale, bowY + 64 * scale);
+      ctx.closePath();
+      ctx.fillStyle = "#e3a321";
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(32 * scale, bowY + 18 * scale);
+      ctx.lineTo(72 * scale, bowY + 78 * scale);
+      ctx.lineTo(24 * scale, bowY + 64 * scale);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      if (openProgress > 0 || rewardProgress > 0) {
+        const glow = ctx.createRadialGradient(0, -bodyH * 0.64, 10 * scale, 0, -bodyH * 0.64, 140 * scale);
+        glow.addColorStop(0, "rgba(255, 239, 145, 0.58)");
+        glow.addColorStop(1, "rgba(255, 239, 145, 0)");
+        ctx.fillStyle = glow;
+        ctx.fillRect(-180 * scale, -260 * scale, 360 * scale, 260 * scale);
+      }
+
+      if (rewardProgress > 0) {
+        const rise = (1 - rewardProgress) * 80 * scale;
+        drawStar(ctx, 0, -bodyH * 0.88 - rise, 34 * scale, world.rewardColor, time * 0.005);
+        for (let i = 0; i < 14; i += 1) {
+          const angle = i * Math.PI * 2 / 14 + time * 0.003;
+          const radius = (55 + (1 - rewardProgress) * 80) * scale;
+          drawStar(ctx, Math.cos(angle) * radius, -bodyH * 0.75 + Math.sin(angle) * radius * 0.45 - rise, 7 * scale, i % 2 ? "#fff3ad" : world.rewardColor, angle);
+        }
+      }
+
+      ctx.restore();
+    }
+
+    function triggerAutomationEvent(type, amount = 1, item = null) {
+      world.automationEvents.push({
+        type,
+        amount,
+        color: item ? getRarityColor(item.rarity) : "#ffd75f",
+        start: performance.now(),
+        duration: type === "sell" ? 900 : 760
+      });
+
+      if (world.automationEvents.length > 28) {
+        world.automationEvents.splice(0, world.automationEvents.length - 28);
+      }
+    }
+
+    function renderWorld(time) {
+      if (!world.ready) {
+        return;
+      }
+
+      resizeWorld();
+      const ctx = world.ctx;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, world.width, world.height);
+      drawBackground(ctx, world.width, world.height, time);
+      drawAutomationWorld(ctx, world.width, world.height, time, Math.min(world.width, world.height) / 620);
+      drawGiftWorld(ctx, world.width, world.height, time);
+      requestAnimationFrame(renderWorld);
+    }
+
+    function triggerWorldOpen() {
+      world.openStart = performance.now();
+    }
+
+    function triggerWorldReward(item) {
+      world.rewardColor = getRarityColor(item.rarity);
+      world.rewardUntil = performance.now() + 900;
+    }
+
+    function openGift() {
+      unlockAudioForSfx();
+      if (isOpening) {
+        return;
+      }
+
+      if (state.boxes <= 0) {
+        showToast(t().noBoxesToast);
+        render();
+        return;
+      }
+
+      isOpening = true;
+      state.boxes -= 1;
+      state.stats.opened += 1;
+      const reward = rollItem();
+      addReward(reward);
+      triggerWorldOpen();
+      playSfx("open");
+
+      giftButton.classList.add("opening");
+      giftLabel.textContent = t().openingLabel;
+      render();
+      saveState();
+
+      window.setTimeout(() => {
+        const rewardName = getItemName(reward);
+        state.lastReward = reward.id;
+        triggerWorldReward(reward);
+        giftButton.classList.remove("opening");
+        giftButton.classList.add("reward");
+        giftLabel.textContent = rewardName;
+        recentItem.innerHTML = `
+          <span>${rewardName} <span class="rarity ${reward.rarity}">${getRarityName(reward.rarity)}</span></span>
+          <span>${t().sellValue(getItemValue(reward))}</span>
+        `;
+        saveState();
+        playSfx("reward");
+        showToast(t().gotToast(rewardName));
+      }, Math.round(OPEN_ANIMATION_MS * 0.45));
+
+      window.setTimeout(() => {
+        giftButton.classList.remove("reward");
+        giftLabel.textContent = state.boxes > 0 ? t().openLabel : t().emptyLabel;
+        isOpening = false;
+        render();
+      }, OPEN_ANIMATION_MS);
+    }
+
+    function buyBox() {
+      buyBoxes(1);
+    }
+
+    function buyBoxes(count) {
+      const affordable = Math.floor(state.money / BOX_PRICE);
+      const amount = Math.min(count, affordable);
+
+      if (amount <= 0) {
+        showToast(t().notEnoughToast(BOX_PRICE - state.money));
+        render();
+        return;
+      }
+
+      state.money -= amount * BOX_PRICE;
+      state.boxes += amount;
+      saveState();
+      render();
+      playSfx("buy");
+      showToast(amount === 1 ? t().boughtToast : t().boughtManyToast(amount));
+    }
+
+    function buyMaxBoxes() {
+      buyBoxes(Math.floor(state.money / BOX_PRICE));
+    }
+
+    function buyUpgrade(id) {
+      const cost = getUpgradeCost(id);
+      if (!Number.isFinite(cost)) {
+        return;
+      }
+
+      if (state.money < cost) {
+        showToast(t().notEnoughToast(cost - state.money));
+        render();
+        return;
+      }
+
+      state.money -= cost;
+      state.upgrades[id] = (state.upgrades[id] || 0) + 1;
+      saveState();
+      render();
+      playSfx("upgrade");
+      showToast(t().upgradedToast(getUpgradeText(id).title));
+    }
+
+    function sellItem(id) {
+      const item = getItemById(id);
+      if (!item || !state.inventory[id]) {
+        return;
+      }
+
+      state.inventory[id] -= 1;
+      if (state.inventory[id] <= 0) {
+        delete state.inventory[id];
+      }
+
+      const value = getItemValue(item);
+      state.money += value;
+      state.stats.earned += value;
+      saveState();
+      render();
+      playSfx("sell");
+      showToast(t().soldToast(getItemName(item), value));
+    }
+
+    function autoSellInventory() {
+      if ((state.upgrades.autoSellCommon || 0) <= 0) {
+        return 0;
+      }
+
+      let earned = 0;
+      for (const [id, quantity] of Object.entries(state.inventory)) {
+        const item = getItemById(id);
+        if (!item || !shouldAutoSell(item)) {
+          continue;
+        }
+
+        earned += getItemValue(item) * quantity;
+        delete state.inventory[id];
+      }
+
+      if (earned > 0) {
+        state.money += earned;
+        state.stats.earned += earned;
+      }
+
+      return earned;
+    }
+
+    function runAutomationTick() {
+      let changed = false;
+      let opened = 0;
+      let lastAutoReward = null;
+      const buyerLevel = state.upgrades.autoBuyer || 0;
+      const openerLevel = state.upgrades.autoOpen || 0;
+
+      if (buyerLevel > 0 && state.money >= BOX_PRICE) {
+        const boxesToBuy = Math.min(buyerLevel, Math.floor(state.money / BOX_PRICE));
+        state.money -= boxesToBuy * BOX_PRICE;
+        state.boxes += boxesToBuy;
+        changed = boxesToBuy > 0;
+        if (boxesToBuy > 0) {
+          triggerAutomationEvent("buy", boxesToBuy);
+        }
+      }
+
+      for (let i = 0; i < openerLevel; i += 1) {
+        const reward = openOneInstant();
+        if (!reward) {
+          break;
+        }
+        triggerAutomationEvent("open", i, reward);
+        lastAutoReward = reward;
+        opened += 1;
+        changed = true;
+      }
+
+      if (lastAutoReward) {
+        triggerWorldOpen();
+        triggerWorldReward(lastAutoReward);
+      }
+
+      const autoSold = autoSellInventory();
+      changed = changed || autoSold > 0;
+      if (autoSold > 0) {
+        triggerAutomationEvent("sell", autoSold);
+      }
+
+      if (changed) {
+        saveState();
+        render();
+      }
+
+      if (autoSold > 0 && opened === 0) {
+        showToast(t().autoSoldToast(autoSold));
+      }
+    }
+
+    function startAutomation() {
+      window.clearInterval(autoTickTimer);
+      autoTickTimer = window.setInterval(runAutomationTick, AUTO_TICK_MS);
+    }
+
+    function resetSave() {
+      const confirmed = window.confirm(t().resetConfirm);
+      if (!confirmed) {
+        return;
+      }
+
+      const currentLang = state.lang;
+      const currentSettings = { ...state.settings };
+      state = cloneInitialState();
+      state.lang = currentLang;
+      state.settings = currentSettings;
+      localStorage.removeItem(SAVE_KEY);
+      giftButton.classList.remove("opening", "reward");
+      world.openStart = 0;
+      world.rewardUntil = 0;
+      world.automationEvents = [];
+      isOpening = false;
+      saveState();
+      render();
+      showToast(t().resetToast);
+    }
+
+    function changeLanguage(lang) {
+      if (!supportedLangs.includes(lang) || state.lang === lang) {
+        return;
+      }
+
+      state.lang = lang;
+      saveState();
+      render();
+      showToast(t().languageToast);
+    }
+
+    function showToast(message) {
+      toast.textContent = message;
+      toast.classList.add("show");
+      window.clearTimeout(toastTimer);
+      toastTimer = window.setTimeout(() => {
+        toast.classList.remove("show");
+      }, 1600);
+    }
+
+    function renderStaticText() {
+      const copy = t();
+      document.documentElement.lang = copy.htmlLang;
+      document.title = copy.documentTitle;
+      titleText.textContent = copy.title;
+      subtitleText.textContent = copy.subtitle;
+      languageSelect.setAttribute("aria-label", copy.languageLabel);
+      languageSelect.value = state.lang;
+      musicButton.textContent = audio.wanted ? copy.musicOn : copy.musicOff;
+      volumeLabel.textContent = copy.volume;
+      volumeSlider.setAttribute("aria-label", copy.volume);
+      resetButton.textContent = copy.reset;
+      statsSection.setAttribute("aria-label", copy.statsAria);
+      moneyLabel.textContent = copy.money;
+      boxLabel.textContent = copy.boxes;
+      openedLabel.textContent = copy.opened;
+      earnedLabel.textContent = copy.earned;
+      giftSectionTitle.textContent = copy.giftBox;
+      giftButton.setAttribute("aria-label", copy.openGiftAria);
+      recentTitle.textContent = copy.recentTitle;
+      inventoryTitle.textContent = copy.inventory;
+      automationTitle.textContent = copy.automation;
+      automationHint.textContent = copy.automationHint;
+      worldFallback.textContent = copy.worldFallback;
+    }
+
+    function renderRecentItem() {
+      const item = getItemById(state.lastReward);
+      if (!item) {
+        recentItem.textContent = t().noRecent;
+        return;
+      }
+
+      recentItem.innerHTML = `
+        <span>${getItemName(item)} <span class="rarity ${item.rarity}">${getRarityName(item.rarity)}</span></span>
+        <span>${t().sellValue(getItemValue(item))}</span>
+      `;
+    }
+
+    function render() {
+      renderStaticText();
+      moneyValue.textContent = formatNumber(state.money);
+      boxValue.textContent = formatNumber(state.boxes);
+      openedValue.textContent = formatNumber(state.stats.opened);
+      earnedValue.textContent = formatNumber(state.stats.earned);
+
+      const canOpen = state.boxes > 0 && !isOpening;
+      giftButton.disabled = !canOpen;
+      openButton.disabled = !canOpen;
+      buyButton.disabled = state.money < BOX_PRICE;
+      buyMaxButton.disabled = state.money < BOX_PRICE;
+
+      if (!isOpening) {
+        giftLabel.textContent = state.boxes > 0 ? t().openLabel : t().emptyLabel;
+      } else if (giftButton.classList.contains("reward")) {
+        const reward = getItemById(state.lastReward);
+        giftLabel.textContent = reward ? getItemName(reward) : t().openingLabel;
+      } else {
+        giftLabel.textContent = t().openingLabel;
+      }
+      boxHint.textContent = state.boxes > 0 ? t().hintHasBoxes : t().hintNoBoxes;
+      openButton.textContent = state.boxes > 0 ? t().openButton : t().noBoxButton;
+      buyButton.textContent = state.money >= BOX_PRICE ? t().buyButton(BOX_PRICE) : t().buyShort(BOX_PRICE - state.money);
+      buyMaxButton.textContent = state.money >= BOX_PRICE ? t().buyMax : t().buyMaxShort;
+
+      renderRecentItem();
+      renderAutomation();
+      renderInventory();
+    }
+
+    function renderAutomation() {
+      automationList.innerHTML = upgradeDefs.map((upgrade) => {
+        const level = state.upgrades[upgrade.id] || 0;
+        const copy = getUpgradeText(upgrade.id);
+        const cost = getUpgradeCost(upgrade.id);
+        const maxed = !Number.isFinite(cost);
+        const canBuy = !maxed && state.money >= cost;
+        const buttonText = maxed ? t().maxed : (canBuy ? t().upgradeCost(cost) : t().upgradeLocked(cost - state.money));
+
+        return `
+          <article class="upgrade-card">
+            <div>
+              <div class="upgrade-title">${copy.title} · ${t().level(level)}</div>
+              <div class="upgrade-meta">${copy.desc}</div>
+            </div>
+            <button class="upgrade-button" type="button" data-upgrade-id="${upgrade.id}" ${canBuy ? "" : "disabled"}>${buttonText}</button>
+          </article>
+        `;
+      }).join("");
+    }
+
+    function renderInventory() {
+      const entries = Object.entries(state.inventory)
+        .map(([id, quantity]) => ({ item: getItemById(id), quantity }))
+        .filter((entry) => entry.item && entry.quantity > 0)
+        .sort((a, b) => getItemValue(b.item) - getItemValue(a.item));
+
+      const totalItems = entries.reduce((sum, entry) => sum + entry.quantity, 0);
+      inventoryHint.textContent = t().itemCount(totalItems);
+
+      if (entries.length === 0) {
+        inventoryList.innerHTML = `<div class="empty">${t().emptyInventory}</div>`;
+        return;
+      }
+
+      inventoryList.innerHTML = entries.map(({ item, quantity }) => `
+        <article class="item-card">
+          <div>
+            <div class="item-name">
+              <span>${getItemName(item)}</span>
+              <span class="rarity ${item.rarity}">${getRarityName(item.rarity)}</span>
+            </div>
+            <div class="item-meta">${t().quantityPrice(quantity, getItemValue(item))}</div>
+          </div>
+          <button class="sell-button" type="button" data-sell-id="${item.id}">${t().sellOne}</button>
+        </article>
+      `).join("");
+    }
+
+    giftButton.addEventListener("click", openGift);
+    worldCanvas.addEventListener("click", openGift);
+    window.addEventListener("resize", resizeWorld);
+    openButton.addEventListener("click", openGift);
+    buyButton.addEventListener("click", buyBox);
+    buyMaxButton.addEventListener("click", buyMaxBoxes);
+    musicButton.addEventListener("click", toggleMusic);
+    volumeSlider.addEventListener("input", (event) => {
+      state.settings.volume = Number(event.target.value) / 100;
+      applyAudioSettings();
+      saveState();
+    });
+    languageSelect.addEventListener("change", (event) => changeLanguage(event.target.value));
+    resetButton.addEventListener("click", resetSave);
+
+    automationList.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-upgrade-id]");
+      if (!button) {
+        return;
+      }
+
+      buyUpgrade(button.dataset.upgradeId);
+    });
+
+    inventoryList.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-sell-id]");
+      if (!button) {
+        return;
+      }
+
+      sellItem(button.dataset.sellId);
+    });
+
+    render();
+    initGameWorld();
+    startAutomation();
+    applyAudioSettings();
+    if (state.settings.music) {
+      startMusic();
+    } else {
+      stopMusic();
+    }
+  </script>
+</body>
+</html>
